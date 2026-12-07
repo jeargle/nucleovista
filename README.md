@@ -16,6 +16,58 @@ Dependencies
 * none
 
 
+Running
+-------
+
+The browser is plain HTML, CSS and ES modules, with no build step. Browsers
+won't load modules or data from `file://` URLs, so serve the folder with any
+static server:
+
+```sh
+python3 -m http.server 8000
+# then open http://localhost:8000/
+```
+
+Drag or flick to pan (with momentum), scroll or pinch to zoom, double-click to
+zoom in (shift+double-click out). Keys: arrows pan, `+`/`-` zoom, `0` shows
+the whole sequence.
+
+Until there is a backend, tiles come from the example data through
+`js/example-source.js`, which adds a simulated network delay. URL options for
+trying things out:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `?latency=80-400` | `80-400` | Simulated tile delay in ms (a range or one number) |
+| `?model=constant` | `constant` | Momentum friction model: `constant` or `exponential` |
+| `?friction=1500` | 1500 (constant), use about 3 for exponential | Friction: px/s² for constant, 1/s for exponential |
+| `?debug=1` | off | Tint stand-in tiles red and show cache and loading stats |
+
+For example, `?latency=1500&debug=1` makes the fallback to coarser tiles easy
+to watch.
+
+
+Code
+----
+
+| File | Contents |
+| --- | --- |
+| `js/nucleovista.js` | `NucleoVista`: wires a tile source, the shared view state and the detail view |
+| `js/viewstate.js` | `ViewState`: the visible range other views subscribe to |
+| `js/detail-view.js` | The pan and zoom detail view (SVG) and its input handling |
+| `js/motion.js` | Momentum physics and release-velocity tracking |
+| `js/tiles.js` | Levels, tile maths, LRU cache, tile loader and prefetch planning |
+| `js/example-source.js` | Tile source over `data/examples/` with simulated latency |
+
+
+Tests
+-----
+
+```sh
+node --test test/*.test.mjs
+```
+
+
 Example data
 ------------
 

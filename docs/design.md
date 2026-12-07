@@ -114,6 +114,26 @@ what the zoom needs, scaled to fit.
 - **Open:** whether to start the detail view on canvas from the outset rather
   than SVG.
 
+## First implementation (#3, #4)
+
+The detail view now follows this note. Choices made for the open items, all
+easy to change:
+
+- Detail view is SVG. Each tile is drawn once into `<defs>` and shown through
+  a clipped `<use>`, so pan and zoom only rewrite transforms.
+- Momentum uses constant deceleration (1500 px/s²) by default; exponential
+  decay is available. Both are URL options so they can be tuned by feel. Zoom
+  has no momentum but animates smoothly toward its target.
+- Example levels are bins of 1, 16 and 256 bp with 1,024 bins per tile, so the
+  small example sequences still span many tiles.
+- Cache is an LRU with a byte budget. The coarsest level is pinned, and tiles
+  the view wants or is drawing are never evicted.
+- Requests are prioritized: visible tiles, then the margin and the coast path
+  (nearest first), then the next coarser level, then the next finer level when
+  the zoom is within 4x of switching to it. Queued requests that are no longer
+  wanted are dropped, and in-flight ones are aborted when more urgent work is
+  waiting.
+
 ## Issue map
 
 | Issue | Topic | Covered in |

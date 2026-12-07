@@ -89,6 +89,8 @@ what the zoom needs, scaled to fit.
   finer tile when it arrives. The coarsest level for the whole sequence is
   small and should always be resident, which guarantees there is always
   something to draw.
+- Where real data comes from and how it is built and hosted is planned in
+  [real-data.md](real-data.md).
 - **Open:** the backend API shape (URL scheme, tile format such as JSON vs a
   binary encoding), the set of resolution levels and their bin sizes, and the
   tile size.

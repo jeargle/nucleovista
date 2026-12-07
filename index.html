@@ -1,21 +1,58 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
 
   <head>
-    <title>
-      nucleovista
-    </title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>nucleovista</title>
 
-    <link rel="stylesheet" type="text/css" href="css/reset.css?refresh=true"/>
-    <link rel="stylesheet" type="text/css" href="css/nucleovista.css?refresh=true"/>
-
-    <script type="text/javascript" src="js/nucleovista.js?refresh=true"></script>
-
+    <link rel="stylesheet" type="text/css" href="css/reset.css"/>
+    <link rel="stylesheet" type="text/css" href="css/nucleovista.css"/>
   </head>
 
   <body>
-    nucleovista
-    <div id="content">
-    </div>
+    <h1>nucleovista</h1>
+    <p class="nv-hint">
+      Drag or flick to pan, scroll or pinch to zoom, double-click to zoom in
+      (shift+double-click out). Keys: ← → + − 0. Example data is synthetic.
+    </p>
+    <div id="content"></div>
+
+    <script>
+      // ES modules and fetch() don't work from file:// URLs.
+      if (location.protocol === 'file:') {
+        document.getElementById('content').innerHTML =
+          '<p class="nv-error">nucleovista needs to be served over HTTP. From the repository folder run ' +
+          '<code>python3 -m http.server 8000</code> and open <code>http://localhost:8000/</code>.</p>'
+      }
+    </script>
+
+    <script type="module">
+      import { NucleoVista, ExampleTileSource } from './js/nucleovista.js'
+
+      // URL options, for testing:
+      //   ?latency=300 or ?latency=50-600   simulated tile delay in ms (default 80-400)
+      //   ?friction=1500&model=constant      momentum (model: constant | exponential)
+      //   ?debug=1                           tint stand-in tiles, show cache stats
+      const q = new URLSearchParams(location.search)
+      const latency = (q.get('latency') || '80-400').split('-').map(Number)
+      const momentum = {}
+      if (q.has('model')) momentum.model = q.get('model')
+      if (q.has('friction')) momentum.friction = Number(q.get('friction'))
+
+      const browser = new NucleoVista(document.getElementById('content'), {
+        source: new ExampleTileSource({
+          latency: { min: latency[0], max: latency[latency.length - 1] },
+        }),
+        momentum,
+        debug: q.has('debug'),
+      })
+      window.nucleovista = browser
+      browser.load().catch((err) => {
+        document.getElementById('content').textContent = `Failed to load: ${err.message}`
+        console.error(err)
+      })
+    </script>
   </body>
 
 </html>

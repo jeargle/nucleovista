@@ -1,13 +1,14 @@
 /**
  * Genome browser
  *
- * Wires a tile source to the shared view state and the detail view. The
- * overview and circular views (later) subscribe to `browser.state` the same
- * way the range readout here does.
+ * Wires a tile source to the shared view state, the chromosome panel and the
+ * detail view. The chromosome panel and the circular view (later) subscribe
+ * to `browser.state` the same way the range readout here does.
  */
 import { ViewState } from './viewstate.js'
 import { TileManager, tileCount, tileKey } from './tiles.js'
 import { DetailView, formatBp } from './detail-view.js'
+import { ChromosomePanel } from './chromosome-panel.js'
 
 export { ViewState } from './viewstate.js'
 export { ExampleTileSource } from './example-source.js'
@@ -49,6 +50,11 @@ export class NucleoVista {
     this.container.replaceChildren()
 
     this._buildToolbar()
+    // The chromosome panel sits directly above the detail view and shares
+    // its width (both boxes have the same border, so their insides match).
+    const chromEl = document.createElement('div')
+    this.container.append(chromEl)
+    this.chromosome = new ChromosomePanel(chromEl, { state: this.state })
     const viewEl = document.createElement('div')
     this.container.append(viewEl)
     this.detail = new DetailView(viewEl, {

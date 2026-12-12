@@ -52,6 +52,49 @@ h1 {
     color: #444;
 }
 
+/* --------------------------------------------------- chromosome panel --- */
+
+/* Same border as .nv-detail so the two drawing areas are the same width. */
+.nv-chrom {
+    border: 1px solid #ccc;
+    border-bottom: none;
+    border-radius: 4px 4px 0 0;
+    overflow: hidden;
+    background: #fff;
+}
+
+.nv-chrom + .nv-detail {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+
+.nv-chrom-svg {
+    display: block;
+    width: 100%;
+}
+
+.nv-chrom-bar {
+    fill: #e4e7ec;
+    stroke: #b9c0ca;
+    stroke-width: 1px;
+}
+
+.nv-chrom-span {
+    fill: #3b6fc4;
+    fill-opacity: 0.25;
+    stroke: #3b6fc4;
+    stroke-width: 1.5px;
+}
+
+.nv-chrom-point line {
+    stroke: #3b6fc4;
+    stroke-width: 2px;
+}
+
+.nv-chrom-point path {
+    fill: #3b6fc4;
+}
+
 /* -------------------------------------------------------- detail view --- */
 
 .nv-detail {

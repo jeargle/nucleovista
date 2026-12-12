@@ -52,8 +52,9 @@ Code
 
 | File | Contents |
 | --- | --- |
-| `js/nucleovista.js` | `NucleoVista`: wires a tile source, the shared view state and the detail view |
+| `js/nucleovista.js` | `NucleoVista`: wires a tile source, the shared view state, the chromosome panel and the detail view |
 | `js/viewstate.js` | `ViewState`: the visible range other views subscribe to |
+| `js/chromosome-panel.js` | The linear chromosome panel: full-sequence ruler with the visible range marked |
 | `js/detail-view.js` | The pan and zoom detail view (SVG) and its input handling |
 | `js/motion.js` | Momentum physics and release-velocity tracking |
 | `js/tiles.js` | Levels, tile maths, LRU cache, tile loader and prefetch planning |

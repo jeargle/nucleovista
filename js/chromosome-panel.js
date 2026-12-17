@@ -134,7 +134,7 @@ export function rulerTicks(seqLength, width) {
   return ticks
 }
 
-function el(tag, attrs = {}) {
+export function el(tag, attrs = {}) {
   const node = document.createElementNS(SVGNS, tag)
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v)
   return node

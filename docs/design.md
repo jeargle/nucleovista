@@ -33,8 +33,10 @@ Linking rules:
 - **Open:** whether clicking or dragging in the overview / circular view
   should move the detail view (brush-style navigation), or whether they stay
   display-only at first.
-- **Open:** whether the circular view replaces the overview for circular
-  genomes or is shown alongside it.
+- The circular view replaces the overview for circular sequences (#24).
+  Topology comes from the manifest, which reads it from the source data where
+  the format records it (GenBank LOCUS line, GFF3 `Is_circular=true`) and
+  defaults to linear otherwise; a toolbar toggle overrides it per sequence.
 
 Related panels and features that build on the shared range:
 

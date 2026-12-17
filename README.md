@@ -30,7 +30,9 @@ python3 -m http.server 8000
 
 Drag or flick to pan (with momentum), scroll or pinch to zoom, double-click to
 zoom in (shift+double-click out). Keys: arrows pan, `+`/`-` zoom, `0` shows
-the whole sequence.
+the whole sequence. Hover a track and click the × before its name to hide it;
+hidden tracks wait under "Hidden tracks" below the view, and clicking one
+brings it back in its old place.
 
 Until there is a backend, tiles come from the example data through
 `js/example-source.js`, which adds a simulated network delay. URL options for
@@ -56,6 +58,7 @@ Code
 | `js/viewstate.js` | `ViewState`: the visible range other views subscribe to |
 | `js/chromosome-panel.js` | The linear chromosome panel: full-sequence ruler with the visible range marked |
 | `js/detail-view.js` | The pan and zoom detail view (SVG) and its input handling |
+| `js/track-layout.js` | Which tracks are shown, in what order, and their vertical layout |
 | `js/motion.js` | Momentum physics and release-velocity tracking |
 | `js/tiles.js` | Levels, tile maths, LRU cache, tile loader and prefetch planning |
 | `js/example-source.js` | Tile source over `data/examples/` with simulated latency |

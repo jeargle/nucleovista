@@ -1,10 +1,10 @@
 /**
  * Client-side tile source over the synthetic example data in data/examples/.
  *
- * It stands in for the backend: it reads the FASTA and BED files once, then
- * cuts tiles on request with the same interface a backend client will have
- * (see js/tiles.js), after a simulated network delay so the no-flicker
- * behavior is actually exercised.
+ * It stands in for the backend: it reads the FASTA and BED files (and the
+ * GFF3, for sequence topology only) once, then cuts tiles on request with the
+ * same interface a backend client will have (see js/tiles.js), after a
+ * simulated network delay so the no-flicker behavior is actually exercised.
  *
  * Tracks:
  *   'seq'    level 0: { bases } (one letter per bp)
@@ -12,6 +12,7 @@
  *   'genes'  { features: [...] } overlapping the tile; each feature carries a
  *            `row` so overlapping genes stack the same way in every tile.
  */
+import { resolveTopology, topologyFromGff3 } from './topology.js'
 
 export const EXAMPLE_LEVELS = [
   { bin: 1, tile_bins: 1024 },
@@ -30,11 +31,14 @@ export class ExampleTileSource {
     baseUrl = 'data/examples/',
     fasta = 'fakegenome.fa',
     bed = 'fakegenome.genes.bed',
+    gff3 = 'fakegenome.genes.gff3',
     latency = { min: 80, max: 400 },
     levels = EXAMPLE_LEVELS,
     fetchText = defaultFetchText,
   } = {}) {
-    this.urls = { fasta: baseUrl + fasta, bed: baseUrl + bed }
+    // The GFF3 is read only for sequence topology (Is_circular=true); BED has
+    // no way to say a sequence is circular. Pass gff3: null to skip it.
+    this.urls = { fasta: baseUrl + fasta, bed: baseUrl + bed, gff3: gff3 ? baseUrl + gff3 : null }
     this.latency = latency
     this.levels = levels
     this.fetchText = fetchText
@@ -72,7 +76,12 @@ export class ExampleTileSource {
   }
 
   async _parse() {
-    const [fa, bed] = await Promise.all([this.fetchText(this.urls.fasta), this.fetchText(this.urls.bed)])
+    const [fa, bed, gff3] = await Promise.all([
+      this.fetchText(this.urls.fasta),
+      this.fetchText(this.urls.bed),
+      this.urls.gff3 ? this.fetchText(this.urls.gff3) : '',
+    ])
+    const topology = topologyFromGff3(gff3)
     this.seqs = new Map()
     for (const [name, bases] of parseFasta(fa)) this.seqs.set(name, prepareSequence(bases))
     this.features = new Map()
@@ -93,7 +102,7 @@ export class ExampleTileSource {
       sequences: [...this.seqs].map(([name, s]) => ({
         name,
         length: s.length,
-        topology: name === 'chrM' ? 'circular' : 'linear',
+        topology: resolveTopology(name, topology),
       })),
       tracks: [
         { id: 'seq', kind: 'sequence', label: 'Sequence' },

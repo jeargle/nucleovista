@@ -42,6 +42,15 @@ h1 {
     cursor: pointer;
 }
 
+.nv-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 4px;
+    cursor: pointer;
+    user-select: none;
+}
+
 .nv-toolbar button:hover {
     background: #eee;
 }
@@ -93,6 +102,35 @@ h1 {
 
 .nv-chrom-point path {
     fill: #3b6fc4;
+}
+
+/* Circular panel (#24): same box, a ring instead of the bar. */
+.nv-circ-ring {
+    fill: none;
+    stroke: #e4e7ec;
+}
+
+.nv-circ-edge {
+    fill: none;
+    stroke: #b9c0ca;
+    stroke-width: 1px;
+}
+
+.nv-circ-name {
+    font-size: 13px;
+    font-weight: 600;
+    fill: #333;
+}
+
+.nv-circ-length {
+    font-size: 11px;
+    fill: #666;
+    font-variant-numeric: tabular-nums;
+}
+
+.nv-circ-name,
+.nv-circ-length {
+    pointer-events: none;
 }
 
 /* -------------------------------------------------------- detail view --- */

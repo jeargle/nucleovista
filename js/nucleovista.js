@@ -6,6 +6,9 @@
  * the range readout here does. It is linear or circular depending on the
  * current sequence's topology: taken from the manifest, and overridable per
  * sequence with the toolbar's "Circular" toggle.
+ *
+ * Below the detail view, the hidden-tracks pool lists the tracks the user has
+ * disabled (#13) so they can be brought back with one click.
  */
 import { ViewState } from './viewstate.js'
 import { TileManager, tileCount, tileKey } from './tiles.js'
@@ -70,6 +73,7 @@ export class NucleoVista {
       momentum: this.opts.momentum,
       debug: this.opts.debug,
     })
+    this._buildTrackPool()
     this.showSequence(manifest.sequences[0].name)
     return this
   }
@@ -115,6 +119,55 @@ export class NucleoVista {
     const o = [...this.seqSelect.options].find((x) => x.value === name)
     if (!s || !o) return
     o.textContent = `${s.name} (${formatBp(s.length, s.length)}${this.topology(name) === 'circular' ? ', circular' : ''})`
+  }
+
+  /** Enable or disable a track in the detail view (#13). */
+  setTrackShown(id, shown) {
+    this.detail.setTrackShown(id, shown)
+  }
+
+  /**
+   * The pool of disabled tracks: one button per hidden track that turns it
+   * back on. Tracks are hidden with the × on their label in the detail view.
+   */
+  _buildTrackPool() {
+    const pool = document.createElement('div')
+    pool.className = 'nv-track-pool'
+    const heading = document.createElement('span')
+    heading.className = 'nv-track-pool-heading'
+    heading.textContent = 'Hidden tracks:'
+    const list = document.createElement('span')
+    list.className = 'nv-track-pool-list'
+    pool.append(heading, list)
+    this.container.append(pool)
+    this.trackPool = pool
+
+    const update = ({ hidden }) => {
+      const hadFocus = list.contains(document.activeElement)
+      if (hidden.length === 0) {
+        const empty = document.createElement('span')
+        empty.className = 'nv-track-pool-empty'
+        empty.textContent = 'none (use × on a track to hide it)'
+        list.replaceChildren(empty)
+      } else {
+        list.replaceChildren(
+          ...hidden.map((t) => {
+            const b = document.createElement('button')
+            b.type = 'button'
+            b.className = 'nv-track-chip'
+            b.dataset.track = t.id
+            b.textContent = `+ ${t.label}`
+            b.title = `Show ${t.label} again`
+            b.addEventListener('click', () => this.detail.showTrack(t.id))
+            return b
+          }),
+        )
+      }
+      // The clicked chip is gone: keep focus nearby for keyboard users.
+      if (hadFocus) (list.querySelector('button') || this.detail.container).focus({ preventScroll: true })
+    }
+    this.detail.subscribeTracks(update)
+    update({ hidden: this.detail.hiddenTracks() })
   }
 
   _buildToolbar() {

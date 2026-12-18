@@ -7,15 +7,17 @@
  * a translate + horizontal scale, so panning and zooming only rewrite a few
  * transforms. A slot whose tile hasn't arrived shows the best cached coarser
  * tile, clipped to the slot, until the finer one lands: never a blank.
+ *
+ * Tracks can be hidden and shown again (#13). The vertical layout comes from
+ * layoutTracks (js/track-layout.js) and is recomputed whenever the set of
+ * shown tracks changes; reordering (#14) will go through the same _layout.
  */
 import { chooseLevel, planTiles, tileKey, tileRange, tileSpan } from './tiles.js'
 import { Momentum, VelocityTracker, coastDistance, velocityForDistance } from './motion.js'
+import { RULER_H, SEQ_H, ROW_H, layoutTracks, trackHeight } from './track-layout.js'
 
 const SVGNS = 'http://www.w3.org/2000/svg'
-const RULER_H = 30
-const SEQ_H = 44
-const TRACK_GAP = 14
-const ROW_H = 22
+const DEBUG_H = 14
 const LETTER_MIN_PX = 9 // draw base letters at this many px per bp or more
 const BASE_COLORS = { A: '#3c9a5f', C: '#3b6fc4', G: '#e0a030', T: '#d0453f' }
 const OTHER_BASE_COLOR = '#b5b5b5'
@@ -48,14 +50,16 @@ export class DetailView {
     this._lastT = 0
     this.stats = { frames: 0, slots: 0, fallbackSlots: 0, blankSlots: 0, framesWithBlank: 0 }
 
-    this.tracks = []
-    let y = RULER_H
-    for (const t of manifest.tracks) {
-      const height = t.kind === 'sequence' ? SEQ_H : (t.rows || 1) * ROW_H + 4
-      this.tracks.push({ ...t, y, height, pool: [], texts: [] })
-      y += height + TRACK_GAP
-    }
-    this.height = y
+    /** Every track, shown or not, in manifest order. */
+    this.tracks = manifest.tracks.map((t) => ({ ...t, y: 0, height: trackHeight(t), pool: [], texts: [] }))
+    this.byId = new Map(this.tracks.map((t) => [t.id, t]))
+    /** Top-to-bottom order of track ids; hidden tracks keep their place. */
+    this.trackOrder = this.tracks.map((t) => t.id)
+    this.hidden = new Set()
+    /** The tracks currently drawn, top to bottom (set by _layout). */
+    this.shown = []
+    this.height = RULER_H
+    this._trackListeners = new Set()
 
     this._build()
     tiles.onLoad = () => this._invalidate()
@@ -103,43 +107,134 @@ export class DetailView {
     this.zoomTo(this.state.maxBpPerPx)
   }
 
+  // ----------------------------------------------------------- tracks ---
+
+  /** Tracks currently drawn, top to bottom: [{ id, label, kind, ... }]. */
+  shownTracks() {
+    return this.shown.map(publicTrack)
+  }
+
+  /** Disabled tracks, in track order: the "pool" they can be restored from. */
+  hiddenTracks() {
+    return this.trackOrder.filter((id) => this.hidden.has(id)).map((id) => publicTrack(this.byId.get(id)))
+  }
+
+  isTrackShown(id) {
+    return this.byId.has(id) && !this.hidden.has(id)
+  }
+
+  hideTrack(id) {
+    this.setTrackShown(id, false)
+  }
+
+  showTrack(id) {
+    this.setTrackShown(id, true)
+  }
+
+  /** Enable or disable one track. A shown-again track returns to its place. */
+  setTrackShown(id, shown) {
+    if (!this.byId.has(id)) throw new Error(`unknown track ${id}`)
+    if (shown === !this.hidden.has(id)) return
+    if (shown) this.hidden.delete(id)
+    else this.hidden.add(id)
+    this._layout()
+  }
+
+  /**
+   * Call `fn({ shown, hidden })` whenever tracks are enabled or disabled.
+   * Returns an unsubscribe function.
+   */
+  subscribeTracks(fn) {
+    this._trackListeners.add(fn)
+    return () => this._trackListeners.delete(fn)
+  }
+
+  /**
+   * Recompute where each shown track sits, move the track groups, resize the
+   * SVG and redraw. Hidden tracks keep their DOM (and slot pools) but are
+   * detached, so they cost nothing and don't request tiles.
+   */
+  _layout() {
+    const { shown, height } = layoutTracks(this.tracks, this.trackOrder, this.hidden)
+    this.shown = shown.map(({ id, y }) => {
+      const t = this.byId.get(id)
+      t.y = y
+      t.g.setAttribute('transform', `translate(0,${y})`)
+      return t
+    })
+    this.trackLayer.replaceChildren(...this.shown.map((t) => t.g))
+    this.height = height + (this.debug ? DEBUG_H : 0)
+    this.svg.setAttribute('height', this.height)
+    this.svg.style.height = `${this.height}px`
+    this.debugText.setAttribute('y', this.height - 2)
+    this._invalidate()
+    const detail = { shown: this.shownTracks(), hidden: this.hiddenTracks() }
+    for (const fn of this._trackListeners) fn(detail)
+  }
+
   // ------------------------------------------------------------- DOM ---
 
   _build() {
-    const svg = el('svg', { class: 'nv-detail-svg', height: this.height })
-    svg.style.height = `${this.height}px`
+    const svg = el('svg', { class: 'nv-detail-svg' })
     this.svg = svg
     this.defs = el('defs')
     svg.append(this.defs)
     this.ruler = el('g', { class: 'nv-ruler' })
     svg.append(this.ruler)
     this.rulerPool = []
+    this.trackLayer = el('g', { class: 'nv-track-layer' })
+    svg.append(this.trackLayer)
     for (const t of this.tracks) {
-      t.g = el('g', { class: `nv-track nv-track-${t.kind}`, transform: `translate(0,${t.y})` })
+      t.g = el('g', { class: `nv-track nv-track-${t.kind}`, 'data-track': t.id })
       t.g.append(el('rect', { class: 'nv-track-bg', x: 0, y: 0, width: '100%', height: t.height }))
       t.tileLayer = el('g', { class: 'nv-tiles' })
       t.overlay = el('g', { class: 'nv-overlay' })
-      const label = el('text', { class: 'nv-track-label', x: 4, y: 2 })
+      const label = el('text', { class: 'nv-track-label', x: 18, y: 2 })
       label.textContent = t.label
       t.labelEl = label
       t.g.append(t.tileLayer, t.overlay, label)
       if (t.kind === 'sequence') {
         t.g.append(el('line', { class: 'nv-midline', x1: 0, x2: '100%', y1: SEQ_H / 2, y2: SEQ_H / 2 }))
       }
-      svg.append(t.g)
+      t.g.append(this._hideButton(t))
     }
-    this.debugText = el('text', { class: 'nv-debug', x: 4, y: this.height - 2 })
-    if (this.debug) {
-      svg.append(this.debugText)
-      this.height += 14
-      svg.setAttribute('height', this.height)
-      svg.style.height = `${this.height}px`
-    }
+    this.debugText = el('text', { class: 'nv-debug', x: 4 })
+    if (this.debug) svg.append(this.debugText)
     this.container.append(svg)
     this.container.classList.add('nv-detail')
     if (this.debug) this.container.classList.add('nv-debug-on')
     this.container.tabIndex = 0
     this._bindInput()
+    this._layout()
+  }
+
+  /** The × before a track's label that disables the track. */
+  _hideButton(t) {
+    const b = el('g', {
+      class: 'nv-track-hide',
+      role: 'button',
+      tabindex: 0,
+      'aria-label': `Hide track ${t.label}`,
+      transform: 'translate(2,1)',
+    })
+    const title = el('title')
+    title.textContent = `Hide ${t.label} (restore it from Hidden tracks)`
+    b.append(title, el('rect', { width: 13, height: 13, rx: 2 }), el('path', { d: 'M4 4l5 5M9 4l-5 5' }))
+    // Keep a press on the button from starting a drag or a double-click zoom.
+    for (const type of ['pointerdown', 'dblclick']) b.addEventListener(type, (e) => e.stopPropagation())
+    b.addEventListener('click', (e) => {
+      e.stopPropagation()
+      this.hideTrack(t.id)
+      this.container.focus({ preventScroll: true })
+    })
+    b.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      e.stopPropagation()
+      this.hideTrack(t.id)
+      this.container.focus({ preventScroll: true })
+    })
+    return b
   }
 
   /** The <g> in <defs> holding a tile's drawing; built on first use. */
@@ -238,7 +333,7 @@ export class DetailView {
         levels: this.levels,
         seq,
         seqLength,
-        tracks: this.tracks.map((t) => t.id),
+        tracks: this.shown.map((t) => t.id),
         start,
         end,
         bpPerPx,
@@ -249,7 +344,7 @@ export class DetailView {
 
     const frame = { slots: 0, fallback: 0, blank: 0 }
     const displayed = new Set()
-    for (const t of this.tracks) {
+    for (const t of this.shown) {
       const drawn = this._drawTrack(t, li, frame, displayed)
       if (t.kind === 'sequence') this._drawLetters(t, li, drawn)
       else this._drawLabels(t, drawn)
@@ -582,6 +677,11 @@ function drawFeatures(g, data) {
 }
 
 // ---------------------------------------------------------- helpers ---
+
+function publicTrack(t) {
+  const { id, kind, label } = t
+  return { id, kind, label }
+}
 
 function el(tag, attrs = {}) {
   const node = document.createElementNS(SVGNS, tag)

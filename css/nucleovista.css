@@ -280,6 +280,67 @@ h1 {
     outline: none;
 }
 
+/* ---------------------------------------------------- track reordering --- */
+
+.nv-track-move {
+    cursor: grab;
+    opacity: 0.55;
+}
+
+.nv-track-move rect {
+    fill: #fff;
+    fill-opacity: 0.85;
+    stroke: #bbb;
+}
+
+.nv-track-move path {
+    stroke: #666;
+    stroke-width: 2px;
+    stroke-linecap: round;
+}
+
+.nv-track:hover .nv-track-move,
+.nv-track-move:focus-visible,
+.nv-dragging .nv-track-move {
+    opacity: 1;
+}
+
+.nv-track-move:hover rect,
+.nv-track-move:focus-visible rect,
+.nv-dragging .nv-track-move rect {
+    fill: #eef3fb;
+    stroke: #3b6fc4;
+}
+
+.nv-track-move:hover path,
+.nv-track-move:focus-visible path,
+.nv-dragging .nv-track-move path {
+    stroke: #3b6fc4;
+}
+
+.nv-track-move:focus {
+    outline: none;
+}
+
+.nv-detail-svg.nv-reordering,
+.nv-detail-svg.nv-reordering .nv-track-move {
+    cursor: grabbing;
+}
+
+/* While a track is dragged the others slide out of its way. */
+.nv-reordering .nv-track:not(.nv-dragging) {
+    transition: transform 0.15s ease-out;
+}
+
+.nv-dragging {
+    opacity: 0.85;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
+}
+
+.nv-dragging .nv-track-bg {
+    fill: #eef3fb;
+}
+
 .nv-track-pool {
     display: flex;
     flex-wrap: wrap;

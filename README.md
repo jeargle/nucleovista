@@ -32,7 +32,8 @@ Drag or flick to pan (with momentum), scroll or pinch to zoom, double-click to
 zoom in (shift+double-click out). Keys: arrows pan, `+`/`-` zoom, `0` shows
 the whole sequence. Hover a track and click the × before its name to hide it;
 hidden tracks wait under "Hidden tracks" below the view, and clicking one
-brings it back in its old place.
+brings it back in its old place. Drag the grip after the × to move a track up
+or down (or focus the grip and press ↑ / ↓); Esc cancels a drag.
 
 Until there is a backend, tiles come from the example data through
 `js/example-source.js`, which adds a simulated network delay. URL options for

@@ -8,13 +8,14 @@
  * transforms. A slot whose tile hasn't arrived shows the best cached coarser
  * tile, clipped to the slot, until the finer one lands: never a blank.
  *
- * Tracks can be hidden and shown again (#13). The vertical layout comes from
- * layoutTracks (js/track-layout.js) and is recomputed whenever the set of
- * shown tracks changes; reordering (#14) will go through the same _layout.
+ * Tracks can be hidden and shown again (#13) and reordered by dragging the
+ * grip next to their label (#14). The vertical layout comes from layoutTracks
+ * (js/track-layout.js) and is recomputed whenever the set of shown tracks or
+ * their order changes.
  */
 import { chooseLevel, planTiles, tileKey, tileRange, tileSpan } from './tiles.js'
 import { Momentum, VelocityTracker, coastDistance, velocityForDistance } from './motion.js'
-import { RULER_H, SEQ_H, ROW_H, layoutTracks, trackHeight } from './track-layout.js'
+import { RULER_H, SEQ_H, ROW_H, dropIndex, layoutTracks, moveTrack, trackHeight } from './track-layout.js'
 
 const SVGNS = 'http://www.w3.org/2000/svg'
 const DEBUG_H = 14
@@ -43,6 +44,7 @@ export class DetailView {
     this.pointers = new Map()
     this.pinch = null
     this.zoomAnim = null
+    this.reorder = null // the track drag in progress, if any
     this.content = new Map() // tile key -> { id, el }
     this._ids = 0
     this._dirty = true
@@ -71,6 +73,7 @@ export class DetailView {
   }
 
   destroy() {
+    if (this.reorder) window.removeEventListener('keydown', this.reorder.onKey)
     this._unsubscribe()
     this._resize.disconnect()
     cancelAnimationFrame(this._raf)
@@ -140,9 +143,35 @@ export class DetailView {
     this._layout()
   }
 
+  /** Every track id, top to bottom, hidden ones included. */
+  trackIds() {
+    return [...this.trackOrder]
+  }
+
   /**
-   * Call `fn({ shown, hidden })` whenever tracks are enabled or disabled.
-   * Returns an unsubscribe function.
+   * Move a track so it becomes the `index`th shown track (0 = top). Hidden
+   * tracks keep their place relative to their neighbours (see moveTrack in
+   * js/track-layout.js).
+   */
+  moveTrack(id, index) {
+    if (!this.byId.has(id)) throw new Error(`unknown track ${id}`)
+    this.trackOrder = moveTrack(this.trackOrder, id, index, this.hidden)
+    this._layout()
+  }
+
+  /**
+   * Set the whole top-to-bottom order. Unknown ids are ignored and tracks
+   * left out keep their current relative order at the bottom.
+   */
+  setTrackOrder(ids) {
+    const known = [...new Set(ids)].filter((id) => this.byId.has(id))
+    this.trackOrder = [...known, ...this.trackOrder.filter((id) => !known.includes(id))]
+    this._layout()
+  }
+
+  /**
+   * Call `fn({ shown, hidden })` whenever tracks are enabled, disabled or
+   * reordered. Returns an unsubscribe function.
    */
   subscribeTracks(fn) {
     this._trackListeners.add(fn)
@@ -159,7 +188,7 @@ export class DetailView {
     this.shown = shown.map(({ id, y }) => {
       const t = this.byId.get(id)
       t.y = y
-      t.g.setAttribute('transform', `translate(0,${y})`)
+      placeTrack(t, y)
       return t
     })
     this.trackLayer.replaceChildren(...this.shown.map((t) => t.g))
@@ -189,14 +218,14 @@ export class DetailView {
       t.g.append(el('rect', { class: 'nv-track-bg', x: 0, y: 0, width: '100%', height: t.height }))
       t.tileLayer = el('g', { class: 'nv-tiles' })
       t.overlay = el('g', { class: 'nv-overlay' })
-      const label = el('text', { class: 'nv-track-label', x: 18, y: 2 })
+      const label = el('text', { class: 'nv-track-label', x: 34, y: 2 })
       label.textContent = t.label
       t.labelEl = label
       t.g.append(t.tileLayer, t.overlay, label)
       if (t.kind === 'sequence') {
         t.g.append(el('line', { class: 'nv-midline', x1: 0, x2: '100%', y1: SEQ_H / 2, y2: SEQ_H / 2 }))
       }
-      t.g.append(this._hideButton(t))
+      t.g.append(this._hideButton(t), this._moveHandle(t))
     }
     this.debugText = el('text', { class: 'nv-debug', x: 4 })
     if (this.debug) svg.append(this.debugText)
@@ -235,6 +264,105 @@ export class DetailView {
       this.container.focus({ preventScroll: true })
     })
     return b
+  }
+
+  /**
+   * The grip after the × that reorders the track: drag it up or down, or
+   * focus it and press ↑ / ↓. The drag itself is driven from the SVG's
+   * pointer handlers (see _bindInput), which hold the pointer capture.
+   */
+  _moveHandle(t) {
+    const b = el('g', {
+      class: 'nv-track-move',
+      role: 'button',
+      tabindex: 0,
+      'aria-label': `Move track ${t.label} (drag, or press up and down arrows)`,
+      transform: 'translate(17,1)',
+    })
+    const title = el('title')
+    title.textContent = `Drag to move ${t.label} up or down (or focus and press ↑ ↓)`
+    let dots = ''
+    for (const y of [3.5, 6.5, 9.5]) for (const x of [4.5, 8.5]) dots += `M${x} ${y}h0.01`
+    b.append(title, el('rect', { width: 13, height: 13, rx: 2 }), el('path', { d: dots }))
+    b.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      e.stopPropagation()
+      e.preventDefault()
+      this._startReorder(t, e)
+    })
+    b.addEventListener('dblclick', (e) => e.stopPropagation())
+    b.addEventListener('keydown', (e) => {
+      const step = { ArrowUp: -1, ArrowDown: 1 }[e.key]
+      if (!step || e.metaKey || e.ctrlKey || e.altKey) return
+      e.preventDefault()
+      e.stopPropagation()
+      const i = this.shown.indexOf(t)
+      if (i + step < 0 || i + step >= this.shown.length) return
+      this.moveTrack(t.id, i + step)
+      b.focus({ preventScroll: true }) // re-attaching the group drops focus
+    })
+    return b
+  }
+
+  _startReorder(t, e) {
+    this._endReorder(false)
+    try {
+      this.svg.setPointerCapture(e.pointerId)
+    } catch {
+      // Synthetic events (tests) have no active pointer to capture.
+    }
+    this.momentum.stop()
+    this.zoomAnim = null
+    const top = this.svg.getBoundingClientRect().top
+    this.reorder = {
+      track: t,
+      pointerId: e.pointerId,
+      grabDy: e.clientY - top - t.y,
+      // Drop targets are judged against the layout from before the drag.
+      before: this.shown.map(({ id, y, height }) => ({ id, y, height })),
+      index: this.shown.indexOf(t),
+    }
+    // Esc puts the track back, wherever focus happens to be.
+    this.reorder.onKey = (k) => {
+      if (k.key !== 'Escape') return
+      k.preventDefault()
+      this._endReorder(false)
+    }
+    window.addEventListener('keydown', this.reorder.onKey)
+    this.svg.classList.add('nv-reordering')
+    t.g.classList.add('nv-dragging')
+    this.trackLayer.append(t.g) // draw it above the others
+  }
+
+  _moveReorder(e) {
+    const r = this.reorder
+    const t = r.track
+    const top = this.svg.getBoundingClientRect().top
+    // Keep it inside the track area: the view clips anything outside.
+    const last = r.before[r.before.length - 1]
+    const hi = Math.max(RULER_H, last.y + last.height - t.height)
+    const y = Math.min(hi, Math.max(RULER_H, e.clientY - top - r.grabDy))
+    placeTrack(t, y)
+    const index = dropIndex(r.before, t.id, y)
+    if (index === r.index) return
+    r.index = index
+    // Slide the other tracks out of the way to show where it would land.
+    const order = moveTrack(this.trackOrder, t.id, index, this.hidden)
+    for (const s of layoutTracks(this.tracks, order, this.hidden).shown) {
+      if (s.id !== t.id) placeTrack(this.byId.get(s.id), s.y)
+    }
+  }
+
+  /** Finish a track drag: drop it where it is, or put it back (`commit` false). */
+  _endReorder(commit) {
+    const r = this.reorder
+    if (!r) return
+    this.reorder = null
+    window.removeEventListener('keydown', r.onKey)
+    this.svg.classList.remove('nv-reordering')
+    r.track.g.classList.remove('nv-dragging')
+    if (commit) this.moveTrack(r.track.id, r.index)
+    else this._layout()
   }
 
   /** The <g> in <defs> holding a tile's drawing; built on first use. */
@@ -523,6 +651,7 @@ export class DetailView {
     const localX = (e) => e.clientX - svg.getBoundingClientRect().left
 
     svg.addEventListener('pointerdown', (e) => {
+      if (this.reorder) return
       if (e.pointerType === 'mouse' && e.button !== 0) return
       try {
         svg.setPointerCapture(e.pointerId)
@@ -540,6 +669,10 @@ export class DetailView {
     })
 
     svg.addEventListener('pointermove', (e) => {
+      if (this.reorder) {
+        if (e.pointerId === this.reorder.pointerId) this._moveReorder(e)
+        return
+      }
       const p = this.pointers.get(e.pointerId)
       if (!p) return
       const x = localX(e)
@@ -558,6 +691,7 @@ export class DetailView {
     })
 
     const end = (e) => {
+      if (this.reorder?.pointerId === e.pointerId) return this._endReorder(e.type === 'pointerup')
       if (!this.pointers.delete(e.pointerId)) return
       if (this.pointers.size === 0) {
         svg.classList.remove('nv-grabbing')
@@ -677,6 +811,11 @@ function drawFeatures(g, data) {
 }
 
 // ---------------------------------------------------------- helpers ---
+
+/** Put a track's group at `y`. A CSS transform, so moves can be animated. */
+function placeTrack(t, y) {
+  t.g.style.transform = `translate(0px, ${y}px)`
+}
 
 function publicTrack(t) {
   const { id, kind, label } = t

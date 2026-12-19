@@ -1,7 +1,9 @@
 # Real genome data: fetching, storing and hosting
 
-Status: draft plan (#19). Nothing here is implemented yet. Items marked
-**Open** are not decided. This note builds on the tiled data model in
+Status: draft plan (#19). Items marked **Open** are not decided. The fetch
+step and an organised intermediate layout (before tiles) are now in place:
+see [data-layout.md](data-layout.md) (#26, #27), which settles the recipe
+format and location (JSON in `recipes/`) and uses Node for fetch and prepare. This note builds on the tiled data model in
 [design.md](design.md#data-model) and feeds genome selection (#10) and the
 cross-genome views (#11, #12).
 

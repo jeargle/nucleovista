@@ -77,3 +77,22 @@ Example data
 ------------
 
 `data/examples/` holds small, synthetic (fake) genome and gene track files for development and testing. See `data/examples/README.md`.
+
+
+Genome data
+-----------
+
+Real genomes stay out of the repo. `tools/nvdata.mjs` fetches them from NCBI
+(or takes your own files), renames sequences consistently, records which are
+circular, splits annotation into tracks and writes a `genome.json` per genome
+plus a `catalog.json` for the server, all under the git-ignored `data/`
+folder. It needs only Node 22.
+
+```sh
+node tools/nvdata.mjs recipes               # list the recipes in recipes/
+node tools/nvdata.mjs add ecoli-k12-mg1655  # fetch + prepare + catalog
+node tools/nvdata.mjs list                  # what's available
+```
+
+See `docs/data-layout.md` for the layout and metadata, and `recipes/README.md`
+for writing a recipe.

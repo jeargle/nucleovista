@@ -1,0 +1,11 @@
+{
+  "id": "yeast-s288c-r64",
+  "name": "Saccharomyces cerevisiae S288C (R64)",
+  "taxon": { "name": "Saccharomyces cerevisiae S288C", "ncbi_taxid": 559292 },
+  "source": { "type": "ncbi-assembly", "accession": "GCF_000146045.2" },
+  "naming": "ucsc",
+  "tracks": [
+    { "id": "genes", "label": "Genes", "from": "gff3", "types": ["gene", "pseudogene"] },
+    { "id": "rna", "label": "rRNA and tRNA", "from": "gff3", "types": ["rRNA", "tRNA"] }
+  ]
+}

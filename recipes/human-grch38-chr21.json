@@ -1,0 +1,12 @@
+{
+  "id": "human-grch38-chr21",
+  "name": "Homo sapiens chromosome 21 (GRCh38.p14)",
+  "description": "One chromosome of GRCh38, fetched on its own so the whole assembly (about 1 GB) isn't needed.",
+  "taxon": { "name": "Homo sapiens", "ncbi_taxid": 9606 },
+  "source": { "type": "ncbi-nuccore", "accessions": ["NC_000021.9"] },
+  "aliases": { "NC_000021.9": ["chr21", "21", "CM000683.2"] },
+  "tracks": [
+    { "id": "genes", "label": "Genes", "from": "gff3", "types": ["gene", "pseudogene"] },
+    { "id": "transcripts", "label": "Transcripts", "from": "gff3", "types": ["mRNA", "lnc_RNA"] }
+  ]
+}

@@ -22,8 +22,9 @@ commands:
   list                 show the genomes in the catalog
   recipes              list the recipes in recipes/
 
-A recipe is a path (recipes/ecoli-k12-mg1655.json) or a recipe id
-(ecoli-k12-mg1655), looked up in recipes/.
+A recipe is a path (recipes/eukarya/homo-sapiens/rcrs-mt.json), a genome id
+(eukarya/homo-sapiens/rcrs-mt) or just its last part (rcrs-mt), looked up
+under recipes/.
 
 options:
   --data DIR   data folder (default: $NUCLEOVISTA_DATA, else data/ in the repo)
@@ -78,9 +79,9 @@ async function main(argv) {
       break
     }
     case 'recipes':
-      for (const f of (await readdir(join(REPO, 'recipes'))).filter((f) => f.endsWith('.json')).sort()) {
-        const r = await loadRecipe(join(REPO, 'recipes', f))
-        console.log(`${r.id.padEnd(24)} ${r.source.type.padEnd(14)} ${r.name}`)
+      for (const f of await recipeFiles()) {
+        const r = await loadRecipe(f)
+        console.log(`${r.id.padEnd(44)} ${r.source.type.padEnd(14)} ${r.name}`)
       }
       break
     default:
@@ -89,10 +90,19 @@ async function main(argv) {
 }
 
 async function findRecipe(r) {
-  if (r.endsWith('.json') || r.includes('/')) return r
-  const p = join(REPO, 'recipes', `${r}.json`)
-  if (await exists(p)) return p
-  throw new UsageError(`no recipe ${r} (looked for ${p})`)
+  if (r.endsWith('.json')) return r
+  const direct = join(REPO, 'recipes', `${r}.json`)
+  if (await exists(direct)) return direct
+  const hits = (await recipeFiles()).filter((f) => f.endsWith(`/${r}.json`))
+  if (hits.length === 1) return hits[0]
+  if (hits.length > 1) throw new UsageError(`${r} is ambiguous: ${hits.map((h) => h.slice(REPO.length + 1)).join(', ')}`)
+  throw new UsageError(`no recipe ${r} under ${join(REPO, 'recipes')}`)
+}
+
+/** Every recipe file under recipes/, sorted. */
+async function recipeFiles() {
+  const entries = await readdir(join(REPO, 'recipes'), { recursive: true })
+  return entries.filter((f) => f.endsWith('.json')).sort().map((f) => join(REPO, 'recipes', f))
 }
 
 class UsageError extends Error {}

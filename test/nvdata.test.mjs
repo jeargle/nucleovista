@@ -17,7 +17,7 @@ import {
   resolveAssemblyDir,
   sequenceInfo,
 } from '../tools/lib/ncbi.mjs'
-import { loadRecipe, validateRecipe } from '../tools/lib/recipe.mjs'
+import { loadRecipe, speciesFolder, validateRecipe } from '../tools/lib/recipe.mjs'
 import { prepareRecipe } from '../tools/lib/prepare.mjs'
 import { buildCatalog } from '../tools/lib/catalog.mjs'
 
@@ -72,14 +72,32 @@ test('md5checksums.txt and assembly reports parse', () => {
 test('recipes are validated, and every committed recipe is valid', async () => {
   assert.throws(
     () => validateRecipe({ id: 'Bad Id', name: 'x', source: { type: 'ncbi-assembly', accession: 'GCF_1' }, tracks: [{ id: 'seq', from: 'gff3' }] }),
-    (err) => /id:/.test(err.message) && /accession/.test(err.message) && /reserved/.test(err.message) && /types/.test(err.message),
+    (err) => /taxon\.domain/.test(err.message) && /id:/.test(err.message) && /accession/.test(err.message) && /reserved/.test(err.message) && /types/.test(err.message),
   )
   assert.throws(() => validateRecipe({ id: 'a', name: 'a', source: { type: 'local', fasta: 'x' }, topology: { c: 'round' } }), /topology\.c/)
+  assert.throws(() => validateRecipe({ id: 'a', name: 'a', source: { type: 'local', fasta: 'x' }, taxon: { domain: 'plants', name: 'X y' } }), /taxon\.domain/)
+  // Recipes sit at recipes/<domain>/<genus-species>/<id>.json, matching their genome's folder.
   const dir = new URL('../recipes/', import.meta.url).pathname
-  for (const f of (await readdir(dir)).filter((f) => f.endsWith('.json'))) {
+  const files = (await readdir(dir, { recursive: true })).filter((f) => f.endsWith('.json'))
+  assert.ok(files.length >= 5)
+  for (const f of files) {
     const r = await loadRecipe(join(dir, f))
-    assert.equal(`${r.id}.json`, f, `${f}: file name should be the recipe id`)
+    assert.equal(`${r.id}.json`, f, `${f}: should be at recipes/${r.id}.json`)
   }
+})
+
+test('genomes are filed by domain and genus-species', () => {
+  assert.equal(speciesFolder({ domain: 'eukarya', name: 'Homo sapiens' }), 'homo-sapiens')
+  assert.equal(speciesFolder({ domain: 'bacteria', name: 'Escherichia coli str. K-12 substr. MG1655' }), 'escherichia-coli')
+  assert.equal(speciesFolder({ domain: 'bacteria', name: '[Clostridium] difficile' }), 'clostridium-difficile')
+  assert.equal(speciesFolder({ domain: 'viruses', name: 'Escherichia virus T4' }), 'escherichia-virus-t4')
+  assert.equal(speciesFolder({ domain: 'other', name: 'whatever', folder: 'Synthetic' }), 'synthetic')
+  const r = { id: 'grch38', name: 'x', taxon: { domain: 'eukarya', name: 'Homo sapiens' }, source: { type: 'local', fasta: 'x' } }
+  validateRecipe(r)
+  assert.equal(r.id, 'eukarya/homo-sapiens/grch38')
+  assert.equal(r.assembly_id, 'grch38')
+  validateRecipe(r) // a second call leaves the key alone
+  assert.equal(r.id, 'eukarya/homo-sapiens/grch38')
 })
 
 test('normalizeFasta renames, subsets, rewraps and indexes in one pass', async () => {
@@ -194,9 +212,10 @@ test('features across the origin of a circular sequence split into two BED lines
 test('prepare turns the example data into the organised layout', async () => {
   const dataDir = await tmp()
   try {
-    const recipe = await loadRecipe(new URL('../recipes/fakegenome.json', import.meta.url).pathname)
+    const recipe = await loadRecipe(new URL('../recipes/other/synthetic/fakegenome.json', import.meta.url).pathname)
     const genome = await prepareRecipe(recipe, { dataDir, ...quiet })
-    const dir = join(dataDir, 'genomes', 'fakegenome')
+    const dir = join(dataDir, 'genomes', 'other', 'synthetic', 'fakegenome')
+    assert.equal(genome.id, 'other/synthetic/fakegenome')
     const ex = new URL('../data/examples/', import.meta.url).pathname
 
     // The example FASTA is already normalised, so it comes through unchanged.
@@ -233,7 +252,8 @@ test('prepare turns the example data into the organised layout', async () => {
 
     const catalog = await buildCatalog(dataDir, quiet)
     assert.equal(catalog.genomes.length, 1)
-    assert.equal(catalog.genomes[0].manifest, 'fakegenome/genome.json')
+    assert.equal(catalog.genomes[0].manifest, 'other/synthetic/fakegenome/genome.json')
+    assert.equal(catalog.genomes[0].domain, 'other')
     assert.deepEqual(catalog.genomes[0].tracks.find((t) => t.id === 'control').sequences, ['chrM'])
   } finally {
     await rm(dataDir, { recursive: true })
@@ -251,6 +271,7 @@ test('prepare: recipe topology wins, organelles without one are flagged, typos a
     const recipe = {
       id: 'x',
       name: 'x',
+      taxon: { domain: 'bacteria', name: 'Testus example' },
       source: { type: 'local', fasta: 'x.fa', gff3: 'x.gff3' },
       topology: { 'NC_9.1': 'circular', chrQ: 'linear' },
       _path: join(dataDir, 'x.json'),

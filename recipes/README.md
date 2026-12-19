@@ -3,11 +3,12 @@ Recipes
 
 A recipe is a small JSON file that says where one genome comes from and how
 to organise it. Recipes are metadata, so they are committed; the data they
-fetch is not. The file name is the recipe's `id`.
+fetch is not. A recipe lives at `<domain>/<genus-species>/<id>.json`, the
+same path its genome gets under `data/genomes/` (a test checks this).
 
 ```sh
 node tools/nvdata.mjs recipes              # list them
-node tools/nvdata.mjs add ecoli-k12-mg1655 # fetch, prepare, update the catalog
+node tools/nvdata.mjs add k12-mg1655-asm584v2  # fetch, prepare, update the catalog
 ```
 
 See [docs/data-layout.md](../docs/data-layout.md) for the folder layout, the
@@ -20,10 +21,10 @@ Fields
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `id` | yes | Lowercase slug, also the folder name under `data/genomes/`. One per assembly version. |
+| `id` | yes | Lowercase slug for the assembly, unique within its species folder. |
+| `taxon` | yes | `{ "domain", "name", "ncbi_taxid", "folder" }`. `domain` is `bacteria`, `archaea`, `eukarya`, `viruses` or `other`; the genus-species folder comes from `name` unless `folder` is given. |
 | `name` | yes | Human-readable name shown in the UI. |
 | `description` | | Longer text. |
-| `taxon` | | `{ "name", "ncbi_taxid" }`. Filled from the NCBI assembly report if left out. |
 | `attribution` | | Credit and terms. Defaults to NCBI's for NCBI sources. |
 | `source` | yes | Where the files come from; see below. |
 | `sequences` | | Keep only these sequences (any of their names). Default: all. |
@@ -70,9 +71,10 @@ Tracks
 Your own data
 -------------
 
-Copy `fakegenome.json`, point `source` at your files, and set `topology` for
-any circular sequence your GFF3 doesn't mark with `Is_circular=true` (FASTA
-can't say). Keep personal recipes outside the repo if you like: any path
+Copy `other/synthetic/fakegenome.json` into your own domain and species
+folder, point `source` at your files (paths are relative to the recipe), and
+set `topology` for any circular sequence your GFF3 doesn't mark with
+`Is_circular=true` (FASTA can't say). Keep personal recipes outside the repo if you like: any path
 works, as in `node tools/nvdata.mjs add ~/genomes/my-phage.json`.
 
 
@@ -81,8 +83,8 @@ Included recipes
 
 | Recipe | Source | Notes |
 | --- | --- | --- |
-| `fakegenome` | local | The synthetic data in `data/examples/`. Works offline. |
-| `ecoli-k12-mg1655` | NCBI assembly | 4.6 Mb circular chromosome; includes a translation-machinery track. |
-| `yeast-s288c-r64` | NCBI assembly | 16 linear chromosomes and a circular mitochondrion, renamed to UCSC style (`chrI`, ..., `chrM`). |
-| `human-mt` | NCBI nucleotide | 16.6 kb circular mitochondrion (rCRS). |
-| `human-grch38-chr21` | NCBI nucleotide | One 46.7 Mb chromosome, without downloading all of GRCh38. |
+| `other/synthetic/fakegenome` | local | The synthetic data in `data/examples/`. Works offline. |
+| `bacteria/escherichia-coli/k12-mg1655-asm584v2` | NCBI assembly | 4.6 Mb circular chromosome; includes a translation-machinery track. |
+| `eukarya/saccharomyces-cerevisiae/s288c-r64` | NCBI assembly | 16 linear chromosomes and a circular mitochondrion, renamed to UCSC style (`chrI`, ..., `chrM`). |
+| `eukarya/homo-sapiens/rcrs-mt` | NCBI nucleotide | 16.6 kb circular mitochondrion (rCRS). |
+| `eukarya/homo-sapiens/grch38-chr21` | NCBI nucleotide | One 46.7 Mb chromosome, without downloading all of GRCh38. |

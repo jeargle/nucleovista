@@ -5,6 +5,9 @@ import { readFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
 export const SOURCE_TYPES = ['ncbi-assembly', 'ncbi-nuccore', 'url', 'local']
+// Top level of the data tree. `other` is for synthetic data, metagenomes and
+// anything else that doesn't sit in one of the four.
+export const DOMAINS = ['bacteria', 'archaea', 'eukarya', 'viruses', 'other']
 export const NAMINGS = ['source', 'refseq', 'genbank', 'ucsc', 'sequence-name']
 const ID_RE = /^[a-z0-9][a-z0-9._-]*$/
 
@@ -19,6 +22,10 @@ export async function loadRecipe(path) {
 /** Throws with every problem found, so a recipe can be fixed in one go. */
 export function validateRecipe(r) {
   const errs = []
+  if (r._key) return // already validated; id now holds the full key
+  const t = r.taxon || {}
+  if (!DOMAINS.includes(t.domain)) errs.push(`taxon.domain must be one of ${DOMAINS.join(', ')}`)
+  if (!t.name && !t.folder) errs.push('taxon.name (for example "Homo sapiens") is required')
   if (!r.id || !ID_RE.test(r.id)) errs.push('id: lowercase letters, digits, ".", "_" or "-", starting with a letter or digit')
   if (!r.name) errs.push('name is required')
   const s = r.source
@@ -44,6 +51,28 @@ export function validateRecipe(r) {
       errs.push(`tracks[${i}].types must list GFF3 feature types`)
   }
   if (errs.length) throw new Error(`recipe ${r._path || r.id}:\n  - ${errs.join('\n  - ')}`)
+  // From here on `id` is the genome's full key, domain/genus-species/assembly,
+  // which is also its folder under data/genomes/ and data/raw/.
+  r.assembly_id = r.id
+  r.domain = t.domain
+  r.species = speciesFolder(t)
+  r.id = r._key = `${r.domain}/${r.species}/${r.assembly_id}`
+}
+
+/**
+ * Folder name for a taxon: `taxon.folder` if given, else genus and species
+ * from the binomial ("Homo sapiens" -> "homo-sapiens"; strain and subspecies
+ * words are dropped). Virus names aren't binomials, so for viruses the whole
+ * name is used ("Escherichia virus T4" -> "escherichia-virus-t4").
+ */
+export function speciesFolder(taxon) {
+  if (taxon.folder) return slug(taxon.folder)
+  const words = taxon.name.replace(/[[\]'"]/g, '').trim().split(/\s+/)
+  return slug(taxon.domain === 'viruses' ? words.join(' ') : words.slice(0, 2).join(' '))
+}
+
+function slug(s) {
+  return s.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-+|-+$/g, '')
 }
 
 /** Resolve a path in a local recipe relative to the recipe file. */

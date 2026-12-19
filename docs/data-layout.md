@@ -14,35 +14,62 @@ Real data never goes in the repo. Everything below lives under a data folder
 
 ## The three stages
 
+Every genome has a key of the form `<domain>/<genus-species>/<assembly>`,
+for example `eukarya/homo-sapiens/grch38-chr21`. The same key is its recipe's
+path, its raw folder and its genome folder, so the three trees line up.
+
 ```
-recipes/<id>.json                       committed: where a genome comes from and how to organise it
+recipes/<domain>/<genus-species>/<assembly>.json      committed: where a genome comes from, how to organise it
         |
-        |  node tools/nvdata.mjs fetch <id>
+        |  node tools/nvdata.mjs fetch <assembly>
         v
-data/raw/<id>/                          downloads, untouched
-  SOURCE.json                           URLs, dates, sizes, sha256 (+ NCBI md5 check)
+data/raw/<domain>/<genus-species>/<assembly>/         downloads, untouched
+  SOURCE.json                                         URLs, dates, sizes, sha256 (+ NCBI md5 check)
   *_genomic.fna.gz, *_genomic.gff.gz, *_assembly_report.txt, ...
         |
-        |  node tools/nvdata.mjs prepare <id>
+        |  node tools/nvdata.mjs prepare <assembly>
         v
-data/genomes/                           what the server serves
-  catalog.json                          generated: every genome, its sequences and tracks
-  <id>/
-    genome.json                         generated: metadata for one genome
-    sequence.fa                         chosen sequences, renamed, 60 bases per line
-    sequence.fa.fai                     samtools faidx index (random access by position)
-    tracks/<track>.gff3                 one track's features, sequence IDs renamed
-    tracks/<track>.bed                  the same features as BED12
-    tiles/...                           later: written by the tile build (see below)
+data/genomes/                                         what the server serves
+  catalog.json                                        generated: every genome, its sequences and tracks
+  <domain>/<genus-species>/<assembly>/
+    genome.json                                       generated: metadata for one genome
+    sequence.fa                                       all chosen sequences, renamed, 60 bases per line
+    sequence.fa.fai                                   samtools faidx index (random access by position)
+    tracks/<track>.gff3                               one track's features, all sequences
+    tracks/<track>.bed                                the same features as BED12
+    tiles/...                                         later: written by the tile build (see below)
 ```
 
-`node tools/nvdata.mjs add <id>` runs fetch, prepare and catalog in one go.
+For example:
+
+```
+data/genomes/
+  catalog.json
+  bacteria/
+    escherichia-coli/
+      k12-mg1655-asm584v2/
+  eukarya/
+    homo-sapiens/
+      grch38-chr21/
+      rcrs-mt/
+    saccharomyces-cerevisiae/
+      s288c-r64/
+  other/
+    synthetic/
+      fakegenome/
+```
+
+All of a genome's chromosomes live in its one folder (in `sequence.fa` and in
+each track file), so five human assemblies are five folders under
+`eukarya/homo-sapiens/`, however many chromosomes they have.
+
+`node tools/nvdata.mjs add <assembly>` runs fetch, prepare and catalog in one go.
 
 - **raw** is kept so prepare can rerun without downloading again, and so
   provenance can be checked. It is never served.
-- **genomes/<id>/** is complete and self-describing: a server, or a person,
-  can understand it from `genome.json` alone. Prepare writes it to a temporary
-  folder and swaps it in at the end, so a failed run never leaves a
+- **Each genome folder** is complete and self-describing: a server, or a
+  person, can understand it from `genome.json` alone. Prepare writes it to a
+  temporary folder and swaps it in at the end, so a failed run never leaves a
   half-written genome.
 - **catalog.json** is regenerated from every `genome.json` after each
   prepare. Never edit it by hand.
@@ -52,15 +79,32 @@ at their FASTA, GFF3 and BED files, and prepare reads them in place.
 
 ## Names
 
-### Genomes
+### Domain
 
-A genome ID is a lowercase slug, and the recipe file is named after it
-(`recipes/ecoli-k12-mg1655.json`). Different assemblies of the same organism
-are different genomes with different IDs, each with its own sequences and
-tracks, which is what #27 asks for. The suggested pattern is
-`<organism>-<strain>[-<assembly>]`, for example `yeast-s288c-r64` or
-`human-grch38-chr21`. `genome.json` also records the assembly accession and
-name, so a UI can group versions of one organism without parsing IDs.
+`taxon.domain` in the recipe, one of `bacteria`, `archaea`, `eukarya`,
+`viruses`, or `other` for synthetic data, metagenomes and anything else that
+doesn't fit. It is required, because no NCBI file the tools download states it
+reliably.
+
+### Genus-species
+
+Taken from `taxon.name`: the first two words of the binomial, lowercased and
+joined with a hyphen. Strain and subspecies words are dropped, so every E. coli
+strain shares `escherichia-coli/`. Virus names aren't binomials, so for viruses
+the whole name is used (`Escherichia virus T4` becomes
+`escherichia-virus-t4`). `taxon.folder` overrides the rule when it gets one
+wrong.
+
+### Assembly
+
+The recipe's `id`: a lowercase slug, unique within its species folder.
+Different assemblies of the same organism are different genomes, each with its
+own sequences and tracks, which is what #27 asks for. A strain plus assembly
+name works well, for example `k12-mg1655-asm584v2` or `s288c-r64`.
+`genome.json` also records the assembly accession and name.
+
+On the command line, a recipe can be named by its path, its full key, or just
+its assembly id when that is unique (`node tools/nvdata.mjs add rcrs-mt`).
 
 ### Sequences
 
@@ -109,18 +153,21 @@ per sequence at runtime; the stored value is only the starting point.
 
 ## genome.json
 
-Real example, trimmed (`yeast-s288c-r64`):
+Real example, trimmed (`eukarya/saccharomyces-cerevisiae/s288c-r64`):
 
 ```json
 {
   "format_version": 1,
-  "id": "yeast-s288c-r64",
+  "id": "eukarya/saccharomyces-cerevisiae/s288c-r64",
+  "domain": "eukarya",
+  "species": "saccharomyces-cerevisiae",
+  "assembly_id": "s288c-r64",
   "name": "Saccharomyces cerevisiae S288C (R64)",
-  "taxon": { "name": "Saccharomyces cerevisiae S288C", "ncbi_taxid": 559292 },
+  "taxon": { "name": "Saccharomyces cerevisiae S288C", "ncbi_taxid": 559292, "domain": "eukarya" },
   "assembly": { "accession": "GCF_000146045.2", "name": "R64" },
   "attribution": "NCBI RefSeq/GenBank. See https://www.ncbi.nlm.nih.gov/home/about/policies/",
   "provenance": {
-    "recipe": "recipes/yeast-s288c-r64.json",
+    "recipe": "recipes/eukarya/saccharomyces-cerevisiae/s288c-r64.json",
     "source": "ncbi-assembly",
     "fetched": "2026-12-19T22:36:39.651Z",
     "prepared": "2026-12-19T22:38:15.206Z",
@@ -149,6 +196,7 @@ Real example, trimmed (`yeast-s288c-r64`):
 
 | Field | Meaning |
 | --- | --- |
+| `id`, `domain`, `species`, `assembly_id` | The genome's key and its three parts; `id` is also its folder. |
 | `format_version` | Bumped when the layout changes incompatibly, so old data fails loudly. |
 | `taxon`, `assembly` | What the genome is. From the recipe, else from the NCBI assembly report. |
 | `attribution` | Credit and terms; the UI should show it wherever the data is shown. |
@@ -173,11 +221,14 @@ selection (#10) and the track picker (#26):
   "generated": "2026-12-19T22:41:03.200Z",
   "genomes": [
     {
-      "id": "ecoli-k12-mg1655",
+      "id": "bacteria/escherichia-coli/k12-mg1655-asm584v2",
+      "domain": "bacteria",
+      "species": "escherichia-coli",
+      "assembly_id": "k12-mg1655-asm584v2",
       "name": "Escherichia coli K-12 MG1655 (ASM584v2)",
       "taxon": { "name": "Escherichia coli str. K-12 substr. MG1655", "ncbi_taxid": 511145 },
       "assembly": { "accession": "GCF_000005845.2", "name": "ASM584v2" },
-      "manifest": "ecoli-k12-mg1655/genome.json",
+      "manifest": "bacteria/escherichia-coli/k12-mg1655-asm584v2/genome.json",
       "sequences": [
         { "name": "NC_000913.3", "length": 4641652, "topology": "circular", "role": "chromosome", "aliases": ["U00096.3"] }
       ],
@@ -191,7 +242,7 @@ selection (#10) and the track picker (#26):
 ```
 
 How the browser and server use it, following #27: the genome list comes from
-`genomes[]`; choosing a genome lists its `sequences`; choosing a sequence
+`genomes[]`, which a picker can group by `domain` and then `species`; choosing a genome lists its `sequences`; choosing a sequence
 offers the tracks whose `sequences` include it (the `seq` track always
 applies). Details for one genome are in its `manifest`.
 
@@ -223,9 +274,9 @@ as `end > length` or as two pieces with one ID at both ends of the sequence
 
 ```sh
 node tools/nvdata.mjs recipes                    # list recipes in recipes/
-node tools/nvdata.mjs add ecoli-k12-mg1655       # fetch + prepare + catalog
-node tools/nvdata.mjs fetch human-mt             # download only
-node tools/nvdata.mjs prepare human-mt           # (re)organise from data/raw
+node tools/nvdata.mjs add k12-mg1655-asm584v2    # fetch + prepare + catalog
+node tools/nvdata.mjs fetch eukarya/homo-sapiens/rcrs-mt   # download only
+node tools/nvdata.mjs prepare rcrs-mt            # (re)organise from data/raw
 node tools/nvdata.mjs catalog                    # rebuild catalog.json
 node tools/nvdata.mjs list                       # what's in the catalog
 node tools/nvdata.mjs add fakegenome --data /tmp/nv   # offline, from data/examples
@@ -238,11 +289,11 @@ bigger disk, a shared server path). `--force` downloads again.
 | --- | --- |
 | `tools/nvdata.mjs` | Command-line entry point |
 | `tools/lib/recipe.mjs` | Recipe loading and validation |
-| `tools/lib/fetch.mjs` | Downloads into `raw/<id>/` and writes `SOURCE.json` |
+| `tools/lib/fetch.mjs` | Downloads into the genome's raw folder and writes `SOURCE.json` |
 | `tools/lib/ncbi.mjs` | NCBI FTP and E-utilities URLs, assembly report and checksum parsing |
 | `tools/lib/fasta.mjs` | Streaming FASTA rename, subset, rewrap and `.fai` |
 | `tools/lib/gff3.mjs` | GFF3 track extraction, renaming, topology, GFF3 to BED12 |
-| `tools/lib/prepare.mjs` | Raw files to `genomes/<id>/` and `genome.json` |
+| `tools/lib/prepare.mjs` | Raw files to the genome folder and `genome.json` |
 | `tools/lib/catalog.mjs` | `catalog.json` |
 
 ### Sources
@@ -262,14 +313,14 @@ and is never written to any file.
 
 - `fakegenome` (local): the output FASTA and `.fai` are byte-identical to
   `data/examples/`, and the GFF3-derived BED matches the example BED.
-- `ecoli-k12-mg1655` and `yeast-s288c-r64` fetched from NCBI and prepared:
+- E. coli (`k12-mg1655-asm584v2`) and yeast (`s288c-r64`) fetched from NCBI and prepared:
   md5 checks pass, E. coli's chromosome and yeast's `chrM` come out circular
   from the GFF3, yeast's nuclear chromosomes come out linear, and the E. coli
   sequence md5 matches the downloaded FASTA.
-- `human-mt` FASTA and GenBank fetched: topology `circular` from GenBank, and
+- Human mitochondrion (`rcrs-mt`) FASTA and GenBank fetched: topology `circular` from GenBank, and
   the sequence md5 is the known rCRS checksum. The GFF3 download through
   NCBI's sequence viewer could not be tried from the sandbox, so
-  `human-mt` and `human-grch38-chr21` are untested end to end.
+  `rcrs-mt` and `grch38-chr21` are untested end to end.
 - A 100 Mb unwrapped FASTA rewraps and indexes in about 1.3 s.
 
 Behind an HTTPS proxy, Node's built-in `fetch` needs `NODE_USE_ENV_PROXY=1`

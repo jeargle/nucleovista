@@ -203,9 +203,12 @@ export async function prepareRecipe(recipe, { dataDir, log = console.log, warn =
   const genome = {
     format_version: GENOME_FORMAT_VERSION,
     id: recipe.id,
+    domain: recipe.domain,
+    species: recipe.species,
+    assembly_id: recipe.assembly_id,
     name: recipe.name,
     ...(recipe.description ? { description: recipe.description } : {}),
-    taxon: recipe.taxon || taxonFromReport(reportMeta),
+    taxon: { ...taxonFromReport(reportMeta), ...recipe.taxon },
     ...(source.accession || reportMeta['Assembly name']
       ? { assembly: { accession: source.accession, name: source.assembly_name || reportMeta['Assembly name'] } }
       : {}),

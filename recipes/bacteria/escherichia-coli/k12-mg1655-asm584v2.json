@@ -1,7 +1,7 @@
 {
-  "id": "ecoli-k12-mg1655",
+  "id": "k12-mg1655-asm584v2",
   "name": "Escherichia coli K-12 MG1655 (ASM584v2)",
-  "taxon": { "name": "Escherichia coli str. K-12 substr. MG1655", "ncbi_taxid": 511145 },
+  "taxon": { "domain": "bacteria", "name": "Escherichia coli str. K-12 substr. MG1655", "ncbi_taxid": 511145 },
   "source": { "type": "ncbi-assembly", "accession": "GCF_000005845.2" },
   "tracks": [
     { "id": "genes", "label": "Genes", "from": "gff3", "types": ["gene", "pseudogene"] },

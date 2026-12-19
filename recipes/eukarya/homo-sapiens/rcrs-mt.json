@@ -1,7 +1,7 @@
 {
-  "id": "human-mt",
+  "id": "rcrs-mt",
   "name": "Homo sapiens mitochondrion (rCRS)",
-  "taxon": { "name": "Homo sapiens", "ncbi_taxid": 9606 },
+  "taxon": { "domain": "eukarya", "name": "Homo sapiens", "ncbi_taxid": 9606 },
   "source": { "type": "ncbi-nuccore", "accessions": ["NC_012920.1"] },
   "aliases": { "NC_012920.1": ["chrM", "MT"] },
   "topology": { "NC_012920.1": "circular" },

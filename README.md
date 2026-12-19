@@ -89,9 +89,9 @@ plus a `catalog.json` for the server, all under the git-ignored `data/`
 folder, filed as `<domain>/<genus-species>/<assembly>`. It needs only Node 22.
 
 ```sh
-node tools/nvdata.mjs recipes               # list the recipes in recipes/
-node tools/nvdata.mjs add k12-mg1655-asm584v2  # fetch + prepare + catalog
+node tools/nvdata.mjs add GCF_000001735.4   # any NCBI assembly: writes a recipe, fetches, prepares
 node tools/nvdata.mjs list                  # what's available
+node tools/nvdata.mjs recipes               # your recipes, then the examples in recipes/
 ```
 
 See `docs/data-layout.md` for the layout and metadata, and `recipes/README.md`

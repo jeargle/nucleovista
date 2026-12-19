@@ -12,14 +12,41 @@ Real data never goes in the repo. Everything below lives under a data folder
 (`data/` in the repo by default, which git ignores apart from
 `data/examples/`).
 
+## Each server holds only what its user adds
+
+nucleovista is meant to be run by people on their own machines, each with the
+genomes they care about. Nothing is downloaded until someone asks for it, and
+the catalog, and so the GUI, lists only genomes that person has added. A
+brassica researcher might run:
+
+```sh
+node tools/nvdata.mjs add GCF_000001735.4     # Arabidopsis thaliana, TAIR10.1
+node tools/nvdata.mjs add <accession> ...      # Brassica rapa, B. napus, ...
+```
+
+and never see a human or yeast genome.
+
+Each `add` with an NCBI assembly accession writes a **recipe** for that genome
+into the user's own `data/recipes/` and then fetches and prepares it. The
+recipe is filled in from NCBI: the organism and taxid from the assembly
+report, the domain and species from NCBI Taxonomy, and default tracks (genes,
+and rRNA plus tRNA). A user edits a recipe only to change tracks, names or
+topology, or writes one by hand for their own files.
+
+The repo's `recipes/` folder holds **example recipes** (a fake genome, E.
+coli, yeast, human chr21 and mitochondrion) to copy from and to test with.
+They are never fetched unless someone names one.
+
 ## The three stages
 
 Every genome has a key of the form `<domain>/<genus-species>/<assembly>`,
-for example `eukarya/homo-sapiens/grch38-chr21`. The same key is its recipe's
-path, its raw folder and its genome folder, so the three trees line up.
+for example `eukarya/arabidopsis-thaliana/tair10.1`. The same key is its
+recipe's path, its raw folder and its genome folder, so the three trees line
+up. The whole data folder (recipes, raw downloads and prepared genomes) can be
+moved or copied to another machine as one unit.
 
 ```
-recipes/<domain>/<genus-species>/<assembly>.json      committed: where a genome comes from, how to organise it
+data/recipes/<domain>/<genus-species>/<assembly>.json the user's recipes (repo recipes/ holds examples)
         |
         |  node tools/nvdata.mjs fetch <assembly>
         v
@@ -97,14 +124,18 @@ wrong.
 
 ### Assembly
 
-The recipe's `id`: a lowercase slug, unique within its species folder.
+The recipe's `id`: a lowercase slug, unique within its species folder. A
+recipe written from an accession uses the assembly name (`tair10.1`,
+`asm584v2`) unless `--id` gives another.
 Different assemblies of the same organism are different genomes, each with its
 own sequences and tracks, which is what #27 asks for. A strain plus assembly
 name works well, for example `k12-mg1655-asm584v2` or `s288c-r64`.
 `genome.json` also records the assembly accession and name.
 
-On the command line, a recipe can be named by its path, its full key, or just
-its assembly id when that is unique (`node tools/nvdata.mjs add rcrs-mt`).
+On the command line, a genome can be named by an NCBI assembly accession, a
+recipe path, a full key, or just its assembly id when that is unique (`node
+tools/nvdata.mjs add rcrs-mt`). Names are looked up in `data/recipes/` first,
+then in the example recipes.
 
 ### Sequences
 
@@ -273,8 +304,9 @@ as `end > length` or as two pieces with one ID at both ends of the sequence
 ## Helper scripts
 
 ```sh
-node tools/nvdata.mjs recipes                    # list recipes in recipes/
-node tools/nvdata.mjs add k12-mg1655-asm584v2    # fetch + prepare + catalog
+node tools/nvdata.mjs add GCF_000001735.4        # write a recipe from NCBI, fetch, prepare, catalog
+node tools/nvdata.mjs recipes                    # your recipes, then the examples
+node tools/nvdata.mjs add k12-mg1655-asm584v2    # an example recipe
 node tools/nvdata.mjs fetch eukarya/homo-sapiens/rcrs-mt   # download only
 node tools/nvdata.mjs prepare rcrs-mt            # (re)organise from data/raw
 node tools/nvdata.mjs catalog                    # rebuild catalog.json
@@ -289,6 +321,7 @@ bigger disk, a shared server path). `--force` downloads again.
 | --- | --- |
 | `tools/nvdata.mjs` | Command-line entry point |
 | `tools/lib/recipe.mjs` | Recipe loading and validation |
+| `tools/lib/new-recipe.mjs` | A recipe from an NCBI assembly accession (assembly report + NCBI Taxonomy) |
 | `tools/lib/fetch.mjs` | Downloads into the genome's raw folder and writes `SOURCE.json` |
 | `tools/lib/ncbi.mjs` | NCBI FTP and E-utilities URLs, assembly report and checksum parsing |
 | `tools/lib/fasta.mjs` | Streaming FASTA rename, subset, rewrap and `.fai` |
@@ -317,6 +350,10 @@ and is never written to any file.
   md5 checks pass, E. coli's chromosome and yeast's `chrM` come out circular
   from the GFF3, yeast's nuclear chromosomes come out linear, and the E. coli
   sequence md5 matches the downloaded FASTA.
+- `add GCF_000001735.4` wrote `eukarya/arabidopsis-thaliana/tair10.1` and
+  prepared it: 5 linear chromosomes, with the mitochondrion and chloroplast
+  circular from the GFF3. `add GCF_000005845.2` filed the E. coli strain under
+  `bacteria/escherichia-coli/`.
 - Human mitochondrion (`rcrs-mt`) FASTA and GenBank fetched: topology `circular` from GenBank, and
   the sequence md5 is the known rCRS checksum. The GFF3 download through
   NCBI's sequence viewer could not be tried from the sandbox, so

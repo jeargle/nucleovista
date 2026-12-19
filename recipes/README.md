@@ -1,13 +1,21 @@
-Recipes
-=======
+Example recipes
+===============
 
 A recipe is a small JSON file that says where one genome comes from and how
-to organise it. Recipes are metadata, so they are committed; the data they
-fetch is not. A recipe lives at `<domain>/<genus-species>/<id>.json`, the
-same path its genome gets under `data/genomes/` (a test checks this).
+to organise it. Your own recipes live in `data/recipes/`, and the easiest way
+to get one is to let the tools write it from an NCBI assembly accession:
 
 ```sh
-node tools/nvdata.mjs recipes              # list them
+node tools/nvdata.mjs add GCF_000001735.4   # writes data/recipes/eukarya/arabidopsis-thaliana/tair10.1.json
+```
+
+This folder holds **examples**: recipes to copy from, test with, or add as
+they are. None of them is fetched unless you name it. A recipe lives at
+`<domain>/<genus-species>/<id>.json`, the same path its genome gets under
+`data/genomes/` (a test checks this for the examples).
+
+```sh
+node tools/nvdata.mjs recipes                  # your recipes, then these
 node tools/nvdata.mjs add k12-mg1655-asm584v2  # fetch, prepare, update the catalog
 ```
 
@@ -71,11 +79,11 @@ Tracks
 Your own data
 -------------
 
-Copy `other/synthetic/fakegenome.json` into your own domain and species
-folder, point `source` at your files (paths are relative to the recipe), and
-set `topology` for any circular sequence your GFF3 doesn't mark with
-`Is_circular=true` (FASTA can't say). Keep personal recipes outside the repo if you like: any path
-works, as in `node tools/nvdata.mjs add ~/genomes/my-phage.json`.
+Copy `other/synthetic/fakegenome.json` into
+`data/recipes/<domain>/<genus-species>/`, point `source` at your files (paths
+are relative to the recipe), and set `topology` for any circular sequence
+your GFF3 doesn't mark with `Is_circular=true` (FASTA can't say). A recipe
+anywhere else works too: `node tools/nvdata.mjs add ~/genomes/my-phage.json`.
 
 
 Included recipes

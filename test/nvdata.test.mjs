@@ -20,6 +20,7 @@ import {
 import { loadRecipe, speciesFolder, validateRecipe } from '../tools/lib/recipe.mjs'
 import { prepareRecipe } from '../tools/lib/prepare.mjs'
 import { buildCatalog } from '../tools/lib/catalog.mjs'
+import { domainOf, parseTaxonomyXml, recipeForAssembly } from '../tools/lib/new-recipe.mjs'
 
 const quiet = { log: () => {}, warn: () => {} }
 
@@ -290,4 +291,42 @@ test('prepare: recipe topology wins, organelles without one are flagged, typos a
   } finally {
     await rm(dataDir, { recursive: true })
   }
+})
+
+test('a recipe can be written from an assembly accession', async () => {
+  const taxXml = (id, name, rank, lineage, ex = '') =>
+    `<TaxaSet><Taxon><TaxId>${id}</TaxId><ScientificName>${name}</ScientificName><Rank>${rank}</Rank>` +
+    `<Lineage>${lineage}</Lineage><LineageEx>${ex}</LineageEx></Taxon></TaxaSet>`
+  const ecoliTax = taxXml(
+    511145,
+    'Escherichia coli str. K-12 substr. MG1655',
+    'strain',
+    'cellular organisms; Bacteria; Pseudomonadati; Pseudomonadota; Gammaproteobacteria; Enterobacterales; Enterobacteriaceae; Escherichia',
+    '<Taxon>\n <TaxId>562</TaxId>\n <ScientificName>Escherichia coli</ScientificName>\n <Rank>species</Rank>\n</Taxon>',
+  )
+  const t = parseTaxonomyXml(ecoliTax)
+  assert.equal(t.domain, 'bacteria')
+  assert.equal(t.species, 'Escherichia coli')
+  assert.equal(domainOf(['Viruses', 'Duplodnaviria']), 'viruses')
+  assert.equal(domainOf(['cellular organisms', 'Archaea']), 'archaea')
+  assert.equal(domainOf(['other entries']), 'other')
+
+  const pages = {
+    'https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/735/': '<a href="GCF_000001735.4_TAIR10.1/">',
+    'https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/735/GCF_000001735.4_TAIR10.1/GCF_000001735.4_TAIR10.1_assembly_report.txt':
+      '# Assembly name:  TAIR10.1\n# Organism name:  Arabidopsis thaliana (thale cress)\n# Taxid:          3702\n',
+  }
+  const getText = async (url) => {
+    if (url.includes('db=taxonomy&id=3702'))
+      return taxXml(3702, 'Arabidopsis thaliana', 'species', 'cellular organisms; Eukaryota; Viridiplantae; Brassicales; Arabidopsis')
+    if (!(url in pages)) throw new Error(`unexpected ${url}`)
+    return pages[url]
+  }
+  const r = await recipeForAssembly('GCF_000001735.4', { getText })
+  assert.equal(r.id, 'tair10.1')
+  assert.equal(r.name, 'Arabidopsis thaliana (TAIR10.1)')
+  assert.deepEqual(r.taxon, { domain: 'eukarya', name: 'Arabidopsis thaliana', ncbi_taxid: 3702 })
+  assert.deepEqual(r.tracks.map((x) => x.id), ['genes', 'rna'])
+  validateRecipe(r)
+  assert.equal(r.id, 'eukarya/arabidopsis-thaliana/tair10.1')
 })

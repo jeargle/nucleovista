@@ -1,0 +1,18 @@
+{
+  "id": "k12-mg1655-asm584v2",
+  "name": "Escherichia coli K-12 MG1655 (ASM584v2)",
+  "taxon": { "domain": "bacteria", "name": "Escherichia coli str. K-12 substr. MG1655", "ncbi_taxid": 511145 },
+  "source": { "type": "ncbi-assembly", "accession": "GCF_000005845.2" },
+  "tracks": [
+    { "id": "genes", "label": "Genes", "from": "gff3", "types": ["gene", "pseudogene"] },
+    { "id": "rna", "label": "rRNA and tRNA", "from": "gff3", "types": ["rRNA", "tRNA"] },
+    {
+      "id": "translation",
+      "label": "Translation machinery",
+      "description": "rRNAs, tRNAs, ribosomal proteins and translation factors, picked out by product name.",
+      "from": "gff3",
+      "types": ["CDS", "rRNA", "tRNA"],
+      "match": { "product": "ribosom|^tRNA-|translation initiation factor|elongation factor|peptide chain release factor" }
+    }
+  ]
+}
